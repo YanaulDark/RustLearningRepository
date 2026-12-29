@@ -1,58 +1,78 @@
-use std::collections::{HashMap, HashSet, VecDeque};
-use tokio::time::{sleep, Duration};
-use tokio;
+use std::time::Duration;
+use tokio::time::sleep;
+use std::collections::{HashMap, VecDeque, HashSet};
 
-
-fn person_is_seller(name: &str) -> bool {
-    name.ends_with('m') // пример: продавец манго — тот, чьё имя кончается на 'm'
+struct Graph {
+    adj: HashMap<String, Vec<String>>,
 }
 
-fn search(graph: &HashMap<&str, Vec<&str>>, start: &str) -> bool {
-    let mut search_queue: VecDeque<&str> = VecDeque::new();
-
-    if let Some(neighbors) = graph.get(start) {
-        search_queue.extend(neighbors.iter().copied());
-    }
-
-    let mut searched: HashSet<&str> = HashSet::new();
-
-    while let Some(person) = search_queue.pop_front() {
-        if !searched.contains(person) {
-            if person_is_seller(person) {
-                println!("{} is mango seller", person);
-                return true;
-            } else if let Some(neighbors) = graph.get(person) {
-                search_queue.extend(neighbors.iter().copied());
-                println!("{} not mango seller", person);
-                searched.insert(person);
-            }
+impl Graph {
+    async fn new() -> Self {
+        Self {
+            adj: HashMap::new(),
         }
     }
+    
+    async fn add_node(&mut self, name: &str) {
+        self.adj.entry(name.to_string()).or_default();
+    }
 
-    false
+    async fn add_edge(&mut self, from: &str, to: &str) {
+        self.adj
+            .entry(from.to_string())
+            .or_default()
+            .push(to.to_string());
+
+        self.adj
+            .entry(to.to_string())
+            .or_default()
+            .push(from.to_string());
+    }
+
+    async fn get_neighbors(&self, name: &str) -> Option<&Vec<String>> {
+        self.adj.get(name)
+    }
+
+    async fn bfs(&self, start: &str) -> Vec<String<>> {
+        let mut visited = HashSet::new();
+        let mut queue = VecDeque::new();
+        let mut order = Vec::new();
+
+        if self.adj.contains_key(start) {
+            visited.insert(start.to_string());
+            queue.push_back(start.to_string());
+        }
+        
+        while let Some(current) = queue.pop_front() {
+            order.push(current.clone());
+
+            if let Some(neighbors) = self.adj.get(&current) {
+                for neighbor in neighbors {
+                    if !visited.contains(neighbor) {
+                        visited.insert(neighbor.clone());
+                        queue.push_back(neighbor.clone());
+                    }
+                }
+            }
+        }
+
+        order
+    }
 }
-
 
 #[tokio::main]
 async fn main() {
-    println!("--------------START--------------");
+    let mut graph = Graph::new().await;
 
-    let mut graph: HashMap<&str, Vec<&str>> = HashMap::new();
+    graph.add_edge("Alex", "Ivan").await;
+    graph.add_edge("Alex", "Peter").await;
+    graph.add_edge("Peter", "Ivan").await;
+    graph.add_node("Valley").await;
 
-    graph.insert("you", vec!["Alice", "Bob", "Claire"]);
-    graph.insert("Bob", vec!["Anush", "Peggy"]);
-    graph.insert("Alice", vec!["Peggy"]);
-    graph.insert("Claire", vec!["John", "Tom"]);
-    graph.insert("Anush", vec![]);
-    graph.insert("Peggy", vec![]);
-    graph.insert("Tom", vec![]);
-    graph.insert("John", vec![]);
+    if let Some(friends) = graph.get_neighbors("Alex").await {
+        println!("Connection of Alex: {:?}", friends );
+    }
 
-    search(&graph, "you");
-
-    sleep(Duration::from_secs(20)).await;
-
-    println!("---------------END---------------");
-
+    println!("{:?}", graph.bfs("Alex").await);
 
 }
